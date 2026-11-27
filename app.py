@@ -4,7 +4,7 @@ import pandas as pd
 import pyodbc
 import bcrypt
 
-st.set_page_config(page_title="Student Performance Dashboard")
+st.title("Student Performance Dashboard")
 
 # Database connection
 conn_str = (
@@ -22,63 +22,26 @@ if "username" not in st.session_state:
     st.session_state.username = ""
 
 # Login and Signup
-if st.session_state.login == False:
+if not st.session_state.login:
 
-    st.title("Student Performance Dashboard")
+    choice = st.selectbox("Choose", ["Login", "Signup"])
 
-    choice = st.selectbox("Select Option", ["Login", "Signup"])
+    username = st.text_input("Username")
+    password = st.text_input("Password", type="password")
 
-    # Login
-    if choice == "Login":
+    if st.button(choice):
 
-        username = st.text_input("Username")
-        password = st.text_input("Password", type="password")
+        if username == "" or password == "":
+            st.warning("Enter username and password.")
 
-        if st.button("Login"):
+        else:
+            conn = pyodbc.connect(conn_str)
+            cur = conn.cursor()
 
-            if username == "" or password == "":
-                st.warning("Please enter username and password.")
-
-            else:
-                conn = pyodbc.connect(conn_str)
-                cur = conn.cursor()
+            if choice == "Signup":
 
                 cur.execute(
-                    "SELECT password_hash FROM dbo.Users WHERE username = ?",
-                    (username,)
-                )
-
-                result = cur.fetchone()
-                conn.close()
-
-                if result and bcrypt.checkpw(
-                    password.encode(),
-                    result[0].encode()
-                ):
-                    st.session_state.login = True
-                    st.session_state.username = username
-                    st.rerun()
-
-                else:
-                    st.error("Invalid username or password.")
-
-    # Signup
-    else:
-
-        username = st.text_input("New Username")
-        password = st.text_input("New Password", type="password")
-
-        if st.button("Create Account"):
-
-            if len(username) < 3 or len(password) < 8:
-                st.warning("Username must have 3 and password 8 characters.")
-
-            else:
-                conn = pyodbc.connect(conn_str)
-                cur = conn.cursor()
-
-                cur.execute(
-                    "SELECT username FROM dbo.Users WHERE username = ?",
+                    "SELECT username FROM Users WHERE username = ?",
                     (username,)
                 )
 
@@ -88,27 +51,43 @@ if st.session_state.login == False:
                     st.error("Username already exists.")
 
                 else:
-                    hashed_password = bcrypt.hashpw(
-                        password.encode(),
-                        bcrypt.gensalt()
+                    hashed = bcrypt.hashpw(
+                        password.encode(), bcrypt.gensalt()
                     ).decode()
 
                     cur.execute(
-                        "INSERT INTO dbo.Users (username, password_hash) VALUES (?, ?)",
-                        (username, hashed_password)
+                        "INSERT INTO Users (username, password_hash) VALUES (?, ?)",
+                        (username, hashed)
                     )
 
                     conn.commit()
-                    st.success("Account created successfully!")
+                    st.success("Account created!")
 
-                conn.close()
+            else:
+
+                cur.execute(
+                    "SELECT password_hash FROM Users WHERE username = ?",
+                    (username,)
+                )
+
+                result = cur.fetchone()
+
+                if result and bcrypt.checkpw(
+                    password.encode(), result[0].encode()
+                ):
+                    st.session_state.login = True
+                    st.session_state.username = username
+                    st.rerun()
+
+                else:
+                    st.error("Invalid username or password.")
+
+            conn.close()
 
 # Dashboard
 else:
 
-    st.title("Student Performance Dashboard")
-
-    st.write("Welcome,", st.session_state.username)
+    st.write("Welcome", st.session_state.username)
 
     if st.button("Logout"):
         st.session_state.login = False
@@ -125,11 +104,11 @@ else:
 
     st.dataframe(df.head(15))
 
-    # Chart
+    # Visualization
     st.subheader("Visualization")
 
-    columns = df.select_dtypes(include="number").columns.tolist()
+    columns = df.select_dtypes(include="number").columns
 
-    if columns:
-        selected_column = st.selectbox("Select a column", columns)
-        st.bar_chart(df[selected_column].head(25))
+    selected = st.selectbox("Select Column", columns)
+
+    st.bar_chart(df[selected].head(25))
